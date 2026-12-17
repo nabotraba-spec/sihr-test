@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>فحص سحر الإيد</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:#0c0a18;color:#fff;font:17px/1.5 Tahoma,sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%}video{position:fixed;width:2px;height:2px;opacity:.01}
+#hud{position:fixed;top:0;inset-inline:0;display:flex;justify-content:space-between;padding:10px 14px;font-weight:700;font-size:20px;text-shadow:0 2px 6px #000}
+#fps{font-size:34px;line-height:1.1}
+#box{position:fixed;inset:0;display:grid;place-content:center;gap:14px;padding:22px;text-align:center;background:#0c0a18ee;overflow:auto}
+#box[hidden]{display:none}h1{margin:0;font-size:32px}p{margin:0;max-width:34em;white-space:pre-line}
+button{font:700 20px Tahoma;min-height:54px;border:0;border-radius:12px;background:#ffc93a;color:#1a1230;padding:8px 24px}
+table{margin:auto;border-collapse:collapse;font-size:19px}td,th{padding:7px 14px;border-bottom:1px solid #ffffff33}
+</style></head><body>
+<canvas id="c"></canvas><video id="v" playsinline muted autoplay></video>
+<div id="hud"><div><div id="fps"></div><div id="ph"></div></div><div id="sp"></div></div>
+<div id="box"><h1>فحص سحر الإيد</h1><p id="msg">حط التلفون بالعرض على بعد نص متر، وارفع إيد وحدة.
+الفيديو بيضل على تلفونك وما بينبعت لحدا.</p><div id="res"></div><button id="go">ابدأ الفحص</button></div>
+<script type="module">
+const V='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14',MODEL='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const $=i=>document.getElementById(i),c=$('c'),g=c.getContext('2d'),v=$('v'),SEC=10;
+const size=()=>{c.width=innerWidth;c.height=innerHeight};addEventListener('resize',size);size();
+let fs,lib,hl=null,run=false,phase='',n=0,busy=0,seen=0,t0=0,lastT=-1,hand=null,parts=[],balls=[],slash=[],trail=[],pose='',poseN=0,cool=0,fpsT=0,fpsN=0,results=[];
+const wait=ms=>new Promise(r=>setTimeout(r,ms)),say=t=>$('msg').textContent=t;
+async function make(d){if(hl)hl.close();hl=await lib.HandLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:MODEL,delegate:d},runningMode:'VIDEO',numHands:1,minHandDetectionConfidence:.5,minTrackingConfidence:.4})}
+$('go').onclick=async()=>{$('go').hidden=true;$('res').innerHTML='';results=[];try{
+ if(!v.srcObject){say('عم يفتح الكاميرا، اضغط سماح...');v.srcObject=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'user',width:{ideal:320},height:{ideal:240},frameRate:{ideal:30}}});await v.play()}
+ if(!lib){say('عم يحمّل أداة لقط الإيد، أول مرة بتاخد شوي...');lib=await import(V+'/vision_bundle.mjs');fs=await lib.FilesetResolver.forVisionTasks(V+'/wasm')}
+ for(const [d,name] of [['GPU','كرت الشاشة'],['CPU','المعالج']]){say('عم يجهّز فحص '+name+'...');$('box').hidden=false;
+  try{await make(d);hl.detectForVideo(v,performance.now());phase='فحص '+name;n=busy=seen=0;$('box').hidden=true;run=true;t0=performance.now();await wait(SEC*1000);run=false;const s=(performance.now()-t0)/1000;results.push({d,name,fps:n/s,ms:busy/Math.max(1,n),seen:seen/Math.max(1,n)})}
+  catch(e){run=false;results.push({d,name,fps:0,ms:0,seen:0,err:1})}}
+ const best=results.slice().sort((a,b)=>b.fps-a.fps)[0];await make(best.d);
+ $('res').innerHTML='<table><tr><th>الطريقة</th><th>FPS</th><th>زمن كل لقطة</th><th>لقط الإيد</th></tr>'+results.map(r=>r.err?`<tr><td>${r.name}</td><td colspan="3">ما اشتغل</td></tr>`:`<tr><td>${r.name}</td><td><b>${r.fps.toFixed(1)}</b></td><td>${Math.round(r.ms)} ms</td><td>${Math.round(r.seen*100)}%</td></tr>`).join('')+'</table>';
+ say('خد سكرين لهالجدول. بعدها جرّب السحر:\nكف مفتوح: كرة نار. قبضة: درع. إصبع وحدة وحرّكها بسرعة: شطبة.');$('box').hidden=false;$('go').textContent='جرّب السحر';$('go').hidden=false;
+ $('go').onclick=()=>{$('box').hidden=true;phase='سحر';run=true}
+}catch(e){run=false;$('box').hidden=false;$('go').hidden=false;say(e.name==='NotAllowedError'?'ما في إذن للكاميرا. اسمح فيها من إعدادات الموقع وجرّب مرة تانية.':'ما زبط: '+e.message)}};
+const D=(a,b)=>Math.hypot(a.x-b.x,(a.y-b.y)*.75);
+function read(L){const up=[8,12,16,20].map(i=>D(L[i],L[0])>D(L[i-2],L[0])*1.12),k=up.filter(Boolean).length;return k>=4?'palm':k===0?'fist':up[0]&&k===1?'point':''}
+const P=p=>[(1-p.x)*c.width,p.y*c.height];
+function spark(x,y,k,col,s){for(let i=0;i<k&&parts.length<90;i++){const a=Math.random()*6.3,q=s*Math.random();parts.push({x,y,vx:Math.cos(a)*q,vy:Math.sin(a)*q,t:1,col})}}
+function loop(now){requestAnimationFrame(loop);const W=c.width,H=c.height;
+ if(run&&hl&&v.currentTime!==lastT&&v.readyState>1){lastT=v.currentTime;const a=performance.now(),r=hl.detectForVideo(v,a);busy+=performance.now()-a;n++;fpsN++;hand=r.landmarks&&r.landmarks[0]||null;if(hand){seen++;const q=read(hand);poseN=q===pose?poseN+1:1;pose=q;const t=P(hand[8]);
+   if(pose==='point'){const l=trail[trail.length-1];trail.push([...t,now]);if(l&&now-l[2]<350&&Math.hypot(t[0]-l[0],t[1]-l[1])>W*.13){slash.push({a:l,b:t,t:1});$('sp').textContent='شطبة!'}if(trail.length>4)trail.shift()}else trail=[];
+   if(pose==='palm'&&poseN===2&&now>cool){const m=P(hand[9]);balls.push({x:m[0],y:m[1],t:0});cool=now+700;$('sp').textContent='كرة نار!'}if(pose==='fist')$('sp').textContent='درع!'}else{pose='';trail=[]}}
+ if(now-fpsT>1000){$('fps').textContent=run?(fpsN*1000/(now-fpsT)).toFixed(0)+' FPS':'';$('ph').textContent=run?phase:'';fpsT=now;fpsN=0}
+ g.globalCompositeOperation='source-over';g.save();g.translate(W,0);g.scale(-1,1);if(v.videoWidth)g.drawImage(v,0,0,W,H);g.restore();g.fillStyle='#0c0a1899';g.fillRect(0,0,W,H);g.globalCompositeOperation='lighter';
+ if(hand&&run){g.strokeStyle='#58c8ff';g.lineWidth=4;g.lineCap='round';g.beginPath();for(const f of [[0,1,2,3,4],[0,5,6,7,8],[9,10,11,12],[13,14,15,16],[0,17,18,19,20],[5,9,13,17]])f.forEach((i,k)=>{const p=P(hand[i]);k?g.lineTo(...p):g.moveTo(...p)});g.stroke();
+  if(pose==='fist'){const m=P(hand[9]),r=H*.28;for(const [k,w,col] of [[1,10,'#2a7bff66'],[.96,3,'#bfe6ff']]){g.strokeStyle=col;g.lineWidth=w;g.beginPath();for(let i=0;i<=6;i++){const a=i*Math.PI/3+now/900;g[i?'lineTo':'moveTo'](m[0]+Math.cos(a)*r*k,m[1]+Math.sin(a)*r*k)}g.stroke()}}}
+ for(const b of balls){b.t+=.03;const x=b.x+(W/2-b.x)*b.t,y=b.y+(H*.35-b.y)*b.t,r=H*.16*(1-b.t*.75);g.fillStyle='#ff5a1488';g.beginPath();g.arc(x,y,r,0,7);g.fill();g.fillStyle='#ffd46a';g.beginPath();g.arc(x,y,r*.55,0,7);g.fill();spark(x,y,1,'#ff8a2a',3);if(b.t>=1)spark(x,y,26,'#ffb03a',11)}balls=balls.filter(b=>b.t<1);
+ for(const s of slash){for(const [w,col] of [[26,'#8a5cff66'],[8,'#ffffff']]){g.strokeStyle=col;g.lineWidth=w*s.t;g.beginPath();g.moveTo(s.a[0]*1.6-s.b[0]*.6,s.a[1]*1.6-s.b[1]*.6);g.lineTo(s.b[0]*1.6-s.a[0]*.6,s.b[1]*1.6-s.a[1]*.6);g.stroke()}s.t-=.05}slash=slash.filter(s=>s.t>0);
+ for(const p of parts){p.x+=p.vx;p.y+=p.vy;p.t-=.03;g.globalAlpha=Math.max(0,p.t);g.fillStyle=p.col;g.fillRect(p.x-3,p.y-3,6,6)}g.globalAlpha=1;parts=parts.filter(p=>p.t>0)}
+requestAnimationFrame(loop);
+</script></body></html>
